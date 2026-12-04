@@ -8,6 +8,7 @@ import {
   FileCheck2,
   FileSearch,
   Menu,
+  PlayCircle,
   ShieldCheck,
   X,
 } from 'lucide-react';
@@ -41,10 +42,11 @@ const Home = () => {
           {menuOpen ? <X size={20} /> : <Menu size={20} />}
         </button>
         <nav className={menuOpen ? 'is-open' : ''}>
-          <a href="#platform">Platform</a>
-          <a href="#coverage">Data coverage</a>
-          <a href="#solutions">Solutions</a>
-          <a href="#security">Security & compliance</a>
+          <a href="#platform" onClick={() => setMenuOpen(false)}>Platform</a>
+          <a href="#tour" onClick={() => setMenuOpen(false)}>Product tour</a>
+          <a href="#coverage" onClick={() => setMenuOpen(false)}>Data coverage</a>
+          <a href="#solutions" onClick={() => setMenuOpen(false)}>Solutions</a>
+          <a href="#security" onClick={() => setMenuOpen(false)}>Security & compliance</a>
         </nav>
         <div className="dd-public-actions">
           <a href="#contact" className="dd-button dd-button-outline">Request a demo</a>
@@ -101,6 +103,29 @@ const Home = () => {
               <article><span>1</span><h3>Enquire</h3><p>Enter a company, individual, party name or suit number using the same reliable search controls across the platform.</p></article>
               <article><span>2</span><h3>Confirm the record</h3><p>Review the correct result with its source bank, matched party, court, status and creation date.</p></article>
               <article><span>3</span><h3>Decide with evidence</h3><p>Move from a name to the underlying legal and registry information without losing source context.</p></article>
+            </div>
+          </div>
+        </section>
+
+        <section id="tour" className="dd-public-section dd-public-tour-section">
+          <div className="dd-public-wrap dd-public-tour">
+            <div className="dd-public-tour-copy">
+              <p className="dd-kicker dd-kicker-blue">Product tour</p>
+              <h2>From entity enquiry to a reviewable report.</h2>
+              <p>See how a user searches the available databases, confirms the correct subject and opens the records linked to that entity.</p>
+              <ul>
+                <li><PlayCircle size={15} /> Search across legal and corporate records</li>
+                <li><FileCheck2 size={15} /> Confirm the subject before reviewing details</li>
+                <li><ShieldCheck size={15} /> Keep source context visible throughout the workflow</li>
+              </ul>
+              <Link to="/login" className="dd-button">Open the workspace <ArrowRight size={15} /></Link>
+            </div>
+            <div className="dd-public-tour-media">
+              <video controls preload="metadata" poster="/training/search.jpg" aria-label="Juridence entity search walkthrough">
+                <source src="/training/search.webm" type="video/webm" />
+                Your browser does not support the video element.
+              </video>
+              <span><PlayCircle size={14} /> Entity enquiry walkthrough <b>0:30</b></span>
             </div>
           </div>
         </section>

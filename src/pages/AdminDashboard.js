@@ -96,6 +96,7 @@ import AdminBillingPlanPage from '../components/admin/AdminBillingPlanPage';
 import LegalCentrePage from '../components/admin/LegalCentrePage';
 import TeamRolesPage from '../components/admin/TeamRolesPage';
 import WorkspaceOverviewPage from '../components/admin/WorkspaceOverviewPage';
+import HelpTrainingPage from '../components/admin/HelpTrainingPage';
 import { apiGet, ensureAuthenticated, logoutSession } from '../utils/api';
 
 ChartJS.register(
@@ -504,6 +505,8 @@ const AdminDashboard = ({ workspaceMode = false }) => {
           : <AdminBillingPlanPage userInfo={userInfo} onNavigate={setActiveTab} />;
       case 'legal-centre':
         return <LegalCentrePage />;
+      case 'help-training':
+        return <HelpTrainingPage onNavigate={setActiveTab} />;
       case 'system-logs':
         return <LogsViewer />;
       case 'roles':
@@ -545,6 +548,7 @@ const AdminDashboard = ({ workspaceMode = false }) => {
     settings: ['Settings', 'JUR.ADM.005'],
     documentation: ['Documentation', 'JUR.DOC.001'],
     'legal-centre': ['Legal Centre', 'JUR.LEG.001'],
+    'help-training': ['Help & Training', 'JUR.HLP.001'],
     'system-logs': ['System Logs', 'JUR.ADM.010'],
   };
   const [screenLabel, screenCode] = screenMeta[activeTab] || ['Juridence Workspace', 'JUR.APP.001'];
@@ -600,7 +604,7 @@ const AdminDashboard = ({ workspaceMode = false }) => {
         <button type="button" className="dd-appbar-link" onClick={() => setActiveTab(workspaceMode ? 'watchlist' : 'search-requests')}>
           <Bell size={14} /> Alerts
         </button>
-        {!workspaceMode && <button type="button" className="dd-appbar-link" onClick={() => setActiveTab('settings')}><HelpCircle size={14} /> Help</button>}
+        <button type="button" className="dd-appbar-link" onClick={() => setActiveTab('help-training')}><HelpCircle size={14} /> Help</button>
         <div className="dd-appbar-user">
           <strong>{displayName}</strong>
           <span>{workspaceMode ? 'Workspace user' : 'Administrator'} · {organisation}</span>
