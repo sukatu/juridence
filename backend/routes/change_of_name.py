@@ -9,6 +9,10 @@ from pydantic import BaseModel, Field
 
 from database import get_db
 from models.change_of_name import ChangeOfName
+from services.record_quality import (
+    has_meaningful_name_change,
+    visible_query,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +33,8 @@ class ChangeOfNameResult(BaseModel):
     document_filename: Optional[str] = None
     person_id: Optional[int] = None
     created_at: Optional[datetime] = None
+    quality_status: Optional[str] = None
+    quality_reason: Optional[str] = None
 
 
 class ChangeOfNameListResponse(BaseModel):
@@ -92,7 +98,7 @@ def list_change_of_name(
 ):
     """List change of name entries with optional search and pagination."""
     try:
-        query = db.query(ChangeOfName)
+        query = visible_query(db.query(ChangeOfName), ChangeOfName)
 
         if search:
             search_term = f"%{search.strip()}%"
@@ -130,6 +136,8 @@ def list_change_of_name(
                 "document_filename": entry.document_filename,
                 "person_id": entry.person_id,
                 "created_at": entry.created_at,
+                "quality_status": entry.quality_status,
+                "quality_reason": entry.quality_reason,
             }
             for entry in entries
         ]
@@ -150,6 +158,21 @@ def list_change_of_name(
 def create_change_of_name(entry: ChangeOfNameCreate, db: Session = Depends(get_db)):
     """Create a change of name entry."""
     try:
+        if not has_meaningful_name_change(entry.old_name, entry.new_name, entry.alias_name):
+            raise HTTPException(
+                status_code=422,
+                detail="A change of name must record different names or a distinct alias",
+            )
+        duplicate = db.query(ChangeOfName.id).filter(
+            ChangeOfName.document_filename == entry.document_filename,
+            ChangeOfName.item_number == entry.item_number,
+            func.lower(func.btrim(ChangeOfName.old_name)) == entry.old_name.strip().lower(),
+            func.lower(func.btrim(ChangeOfName.new_name)) == entry.new_name.strip().lower(),
+            func.lower(func.btrim(func.coalesce(ChangeOfName.alias_name, "")))
+            == (entry.alias_name or "").strip().lower(),
+        ).first()
+        if duplicate:
+            raise HTTPException(status_code=409, detail="This Gazette source item is already recorded")
         new_entry = ChangeOfName(**entry.dict())
         db.add(new_entry)
         db.commit()
@@ -168,7 +191,11 @@ def create_change_of_name(entry: ChangeOfNameCreate, db: Session = Depends(get_d
             document_filename=new_entry.document_filename,
             person_id=new_entry.person_id,
             created_at=new_entry.created_at,
+            quality_status=new_entry.quality_status,
+            quality_reason=new_entry.quality_reason,
         )
+    except HTTPException:
+        raise
     except Exception as e:
         db.rollback()
         logger.error(f"Error creating change_of_name: {e}", exc_info=True)
@@ -184,6 +211,14 @@ def update_change_of_name(entry_id: int, entry: ChangeOfNameUpdate, db: Session 
             raise HTTPException(status_code=404, detail="Change of name entry not found")
 
         update_data = entry.dict(exclude_unset=True)
+        candidate_old_name = update_data.get("old_name", existing.old_name)
+        candidate_new_name = update_data.get("new_name", existing.new_name)
+        candidate_alias = update_data.get("alias_name", existing.alias_name)
+        if not has_meaningful_name_change(candidate_old_name, candidate_new_name, candidate_alias):
+            raise HTTPException(
+                status_code=422,
+                detail="A change of name must record different names or a distinct alias",
+            )
         for field, value in update_data.items():
             setattr(existing, field, value)
 
@@ -203,6 +238,8 @@ def update_change_of_name(entry_id: int, entry: ChangeOfNameUpdate, db: Session 
             document_filename=existing.document_filename,
             person_id=existing.person_id,
             created_at=existing.created_at,
+            quality_status=existing.quality_status,
+            quality_reason=existing.quality_reason,
         )
     except HTTPException:
         raise

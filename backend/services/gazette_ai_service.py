@@ -8,6 +8,7 @@ from models.settings import Settings
 from models.gazette import Gazette
 from models.correction_of_place_of_birth import CorrectionOfPlaceOfBirth
 from models.correction_of_date_of_birth import CorrectionOfDateOfBirth
+from services.record_quality import visible_query
 from models.marriage_officer import MarriageOfficer
 from datetime import datetime
 import json
@@ -330,7 +331,10 @@ Return only valid JSON, no other text."""
             # Search correction_of_place_of_birth table
             if search_correction_pob:
                 try:
-                    query = self.db.query(CorrectionOfPlaceOfBirth)
+                    query = visible_query(
+                        self.db.query(CorrectionOfPlaceOfBirth),
+                        CorrectionOfPlaceOfBirth,
+                    )
                 
                     if name:
                         name_term = f"%{name}%"
@@ -394,7 +398,10 @@ Return only valid JSON, no other text."""
             # Search correction_of_date_of_birth table
             if search_correction_dob:
                 try:
-                    query = self.db.query(CorrectionOfDateOfBirth)
+                    query = visible_query(
+                        self.db.query(CorrectionOfDateOfBirth),
+                        CorrectionOfDateOfBirth,
+                    )
                 
                     if name:
                         name_term = f"%{name}%"
@@ -633,7 +640,10 @@ Return only valid JSON, no other text."""
                 } for g in gazette_results]
                 
                 # Also search correction_of_place_of_birth table
-                correction_pob_results = self.db.query(CorrectionOfPlaceOfBirth).filter(
+                correction_pob_results = visible_query(
+                    self.db.query(CorrectionOfPlaceOfBirth),
+                    CorrectionOfPlaceOfBirth,
+                ).filter(
                     CorrectionOfPlaceOfBirth.person_name.ilike(search_term)
                 ).limit(10).all()
                 
@@ -656,7 +666,10 @@ Return only valid JSON, no other text."""
                     })
                 
                 # Also search correction_of_date_of_birth table
-                correction_dob_results = self.db.query(CorrectionOfDateOfBirth).filter(
+                correction_dob_results = visible_query(
+                    self.db.query(CorrectionOfDateOfBirth),
+                    CorrectionOfDateOfBirth,
+                ).filter(
                     CorrectionOfDateOfBirth.person_name.ilike(search_term)
                 ).limit(10).all()
                 

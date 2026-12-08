@@ -42,6 +42,11 @@ class CorrectionOfPlaceOfBirth(Base):
     
     # Link to People table
     person_id = Column(Integer, ForeignKey("people.id"), nullable=True, index=True, comment="Link to people table")
+
+    # Non-destructive data-quality workflow
+    quality_status = Column(String(20), nullable=False, default="active", index=True)
+    quality_reason = Column(Text, nullable=True)
+    quality_checked_at = Column(DateTime(timezone=True), nullable=True)
     
     # Metadata
     created_at = Column(DateTime(timezone=True), server_default=func.now(), comment="Creation timestamp")

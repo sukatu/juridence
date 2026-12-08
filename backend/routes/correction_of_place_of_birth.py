@@ -13,6 +13,11 @@ from schemas.correction_of_place_of_birth import (
     CorrectionOfPlaceOfBirthUpdate,
     CorrectionOfPlaceOfBirthResponse
 )
+from services.record_quality import (
+    has_meaningful_place_correction,
+    visible_quality_filter,
+    visible_query,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +41,7 @@ def search_correction_of_place_of_birth(
 ):
     """Search correction of place of birth entries - searches ONLY person_name column"""
     try:
-        query = db.query(CorrectionOfPlaceOfBirth)
+        query = visible_query(db.query(CorrectionOfPlaceOfBirth), CorrectionOfPlaceOfBirth)
         
         # Apply search filter - ONLY search person_name column
         if search:
@@ -148,6 +153,8 @@ def search_correction_of_place_of_birth(
                 "person_id": entry.person_id,
                 "created_at": entry.created_at.isoformat() if entry.created_at else None,
                 "updated_at": entry.updated_at.isoformat() if entry.updated_at else None,
+                "quality_status": entry.quality_status,
+                "quality_reason": entry.quality_reason,
             })
         
         print(f"[DEBUG] Formatted {len(results)} results for response")
@@ -169,7 +176,10 @@ def search_correction_of_place_of_birth(
 @router.get("/{entry_id}", response_model=CorrectionOfPlaceOfBirthResponse)
 def get_correction_of_place_of_birth(entry_id: int, db: Session = Depends(get_db)):
     """Get a specific correction of place of birth entry by ID"""
-    entry = db.query(CorrectionOfPlaceOfBirth).filter(CorrectionOfPlaceOfBirth.id == entry_id).first()
+    entry = db.query(CorrectionOfPlaceOfBirth).filter(
+        CorrectionOfPlaceOfBirth.id == entry_id,
+        visible_quality_filter(CorrectionOfPlaceOfBirth),
+    ).first()
     if not entry:
         raise HTTPException(status_code=404, detail="Correction of place of birth entry not found")
     return entry
@@ -182,11 +192,26 @@ def create_correction_of_place_of_birth(
 ):
     """Create a new correction of place of birth entry"""
     try:
+        if not has_meaningful_place_correction(entry.old_place_of_birth, entry.new_place_of_birth):
+            raise HTTPException(
+                status_code=422,
+                detail="At least one distinct old or corrected place of birth is required",
+            )
+        duplicate = db.query(CorrectionOfPlaceOfBirth.id).filter(
+            CorrectionOfPlaceOfBirth.document_filename == entry.document_filename,
+            CorrectionOfPlaceOfBirth.item_number == str(entry.item_number),
+            func.lower(func.btrim(CorrectionOfPlaceOfBirth.person_name))
+            == entry.person_name.strip().lower(),
+        ).first()
+        if duplicate:
+            raise HTTPException(status_code=409, detail="This Gazette source item is already recorded")
         db_entry = CorrectionOfPlaceOfBirth(**entry.dict())
         db.add(db_entry)
         db.commit()
         db.refresh(db_entry)
         return db_entry
+    except HTTPException:
+        raise
     except Exception as e:
         db.rollback()
         logger.error(f"Error creating correction of place of birth entry: {e}", exc_info=True)
@@ -206,6 +231,13 @@ def update_correction_of_place_of_birth(
             raise HTTPException(status_code=404, detail="Correction of place of birth entry not found")
         
         update_data = entry_update.dict(exclude_unset=True)
+        candidate_old_place = update_data.get("old_place_of_birth", db_entry.old_place_of_birth)
+        candidate_new_place = update_data.get("new_place_of_birth", db_entry.new_place_of_birth)
+        if not has_meaningful_place_correction(candidate_old_place, candidate_new_place):
+            raise HTTPException(
+                status_code=422,
+                detail="At least one distinct old or corrected place of birth is required",
+            )
         for field, value in update_data.items():
             setattr(db_entry, field, value)
         

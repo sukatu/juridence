@@ -49,6 +49,8 @@ class CorrectionOfDateOfBirthResponse(CorrectionOfDateOfBirthBase):
     id: int
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    quality_status: Optional[str] = None
+    quality_reason: Optional[str] = None
 
     class Config:
         from_attributes = True

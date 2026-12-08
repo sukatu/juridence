@@ -19,6 +19,7 @@ from models.marriage_officer import MarriageOfficer
 from models.change_of_name import ChangeOfName
 from models.correction_of_place_of_birth import CorrectionOfPlaceOfBirth
 from models.correction_of_date_of_birth import CorrectionOfDateOfBirth
+from services.record_quality import visible_query
 from models.banks import Banks
 from typing import Dict, List, Any, Optional
 
@@ -134,7 +135,9 @@ async def get_all_person_relationships(
         })
     
     # Fetch change of name records
-    change_of_name_records = db.query(ChangeOfName).filter(ChangeOfName.person_id == person_id).all()
+    change_of_name_records = visible_query(
+        db.query(ChangeOfName), ChangeOfName
+    ).filter(ChangeOfName.person_id == person_id).all()
     for record in change_of_name_records:
         relationships["change_of_name"].append({
             "id": record.id,
@@ -148,7 +151,9 @@ async def get_all_person_relationships(
         })
     
     # Fetch correction of place of birth records
-    correction_pob_records = db.query(CorrectionOfPlaceOfBirth).filter(CorrectionOfPlaceOfBirth.person_id == person_id).all()
+    correction_pob_records = visible_query(
+        db.query(CorrectionOfPlaceOfBirth), CorrectionOfPlaceOfBirth
+    ).filter(CorrectionOfPlaceOfBirth.person_id == person_id).all()
     for record in correction_pob_records:
         relationships["correction_of_place_of_birth"].append({
             "id": record.id,
@@ -161,7 +166,9 @@ async def get_all_person_relationships(
         })
     
     # Fetch correction of date of birth records
-    correction_dob_records = db.query(CorrectionOfDateOfBirth).filter(CorrectionOfDateOfBirth.person_id == person_id).all()
+    correction_dob_records = visible_query(
+        db.query(CorrectionOfDateOfBirth), CorrectionOfDateOfBirth
+    ).filter(CorrectionOfDateOfBirth.person_id == person_id).all()
     for record in correction_dob_records:
         relationships["correction_of_date_of_birth"].append({
             "id": record.id,

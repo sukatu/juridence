@@ -13,6 +13,11 @@ from schemas.correction_of_date_of_birth import (
     CorrectionOfDateOfBirthUpdate,
     CorrectionOfDateOfBirthResponse
 )
+from services.record_quality import (
+    has_meaningful_date_correction,
+    visible_quality_filter,
+    visible_query,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +40,7 @@ def search_correction_of_date_of_birth(
 ):
     """Search correction of date of birth entries - searches ONLY person_name column"""
     try:
-        query = db.query(CorrectionOfDateOfBirth)
+        query = visible_query(db.query(CorrectionOfDateOfBirth), CorrectionOfDateOfBirth)
         
         # Apply search filter - ONLY search person_name column
         if search:
@@ -134,6 +139,8 @@ def search_correction_of_date_of_birth(
                 "person_id": entry.person_id,
                 "created_at": entry.created_at.isoformat() if entry.created_at else None,
                 "updated_at": entry.updated_at.isoformat() if entry.updated_at else None,
+                "quality_status": entry.quality_status,
+                "quality_reason": entry.quality_reason,
             })
         
         print(f"[DEBUG] Formatted {len(results)} results for response")
@@ -155,7 +162,10 @@ def search_correction_of_date_of_birth(
 @router.get("/{entry_id}", response_model=CorrectionOfDateOfBirthResponse)
 def get_correction_of_date_of_birth(entry_id: int, db: Session = Depends(get_db)):
     """Get a specific correction of date of birth entry by ID"""
-    entry = db.query(CorrectionOfDateOfBirth).filter(CorrectionOfDateOfBirth.id == entry_id).first()
+    entry = db.query(CorrectionOfDateOfBirth).filter(
+        CorrectionOfDateOfBirth.id == entry_id,
+        visible_quality_filter(CorrectionOfDateOfBirth),
+    ).first()
     if not entry:
         raise HTTPException(status_code=404, detail="Correction of date of birth entry not found")
     return entry
@@ -168,11 +178,26 @@ def create_correction_of_date_of_birth(
 ):
     """Create a new correction of date of birth entry"""
     try:
+        if not has_meaningful_date_correction(entry.old_date_of_birth, entry.new_date_of_birth):
+            raise HTTPException(
+                status_code=422,
+                detail="Different old and corrected dates of birth are required",
+            )
+        duplicate = db.query(CorrectionOfDateOfBirth.id).filter(
+            CorrectionOfDateOfBirth.document_filename == entry.document_filename,
+            CorrectionOfDateOfBirth.item_number == entry.item_number,
+            func.lower(func.btrim(CorrectionOfDateOfBirth.person_name))
+            == entry.person_name.strip().lower(),
+        ).first()
+        if duplicate:
+            raise HTTPException(status_code=409, detail="This Gazette source item is already recorded")
         db_entry = CorrectionOfDateOfBirth(**entry.dict())
         db.add(db_entry)
         db.commit()
         db.refresh(db_entry)
         return db_entry
+    except HTTPException:
+        raise
     except Exception as e:
         db.rollback()
         logger.error(f"Error creating correction of date of birth entry: {e}", exc_info=True)
@@ -192,6 +217,13 @@ def update_correction_of_date_of_birth(
             raise HTTPException(status_code=404, detail="Correction of date of birth entry not found")
         
         update_data = entry_update.dict(exclude_unset=True)
+        candidate_old_date = update_data.get("old_date_of_birth", db_entry.old_date_of_birth)
+        candidate_new_date = update_data.get("new_date_of_birth", db_entry.new_date_of_birth)
+        if not has_meaningful_date_correction(candidate_old_date, candidate_new_date):
+            raise HTTPException(
+                status_code=422,
+                detail="Different old and corrected dates of birth are required",
+            )
         for field, value in update_data.items():
             setattr(db_entry, field, value)
         

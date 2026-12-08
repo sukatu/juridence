@@ -12,6 +12,7 @@ from models.correction_of_place_of_birth import CorrectionOfPlaceOfBirth
 from models.correction_of_date_of_birth import CorrectionOfDateOfBirth
 from models.marriage_officer import MarriageOfficer
 from models.reported_cases import ReportedCases
+from services.record_quality import visible_quality_filter, visible_query
 from pydantic import BaseModel
 from typing import Literal
 
@@ -105,7 +106,7 @@ async def unified_persons_search(
         all_results: List[Dict[str, Any]] = []
         
         # 1. Search change_of_name table
-        change_of_name_query = db.query(ChangeOfName)
+        change_of_name_query = visible_query(db.query(ChangeOfName), ChangeOfName)
         
         # Search in new_name (current name)
         if use_regex:
@@ -227,7 +228,10 @@ async def unified_persons_search(
         # 2. Search correction_of_place_of_birth
         if use_regex:
             word = search_terms[0]
-            place_of_birth_query = db.query(CorrectionOfPlaceOfBirth).filter(
+            place_of_birth_query = visible_query(
+                db.query(CorrectionOfPlaceOfBirth),
+                CorrectionOfPlaceOfBirth,
+            ).filter(
                 or_(
                     func.lower(CorrectionOfPlaceOfBirth.person_name).op('~*')(f'\\y{word}\\y'),
                     func.lower(CorrectionOfPlaceOfBirth.person_name).like(f"%{search_lower}%"),
@@ -244,7 +248,10 @@ async def unified_persons_search(
                 CorrectionOfPlaceOfBirth.alias.ilike(term)
                 for term in search_terms
             ]
-            place_of_birth_query = db.query(CorrectionOfPlaceOfBirth).filter(
+            place_of_birth_query = visible_query(
+                db.query(CorrectionOfPlaceOfBirth),
+                CorrectionOfPlaceOfBirth,
+            ).filter(
                 or_(*(place_of_birth_conditions + place_of_birth_alias_conditions)) if (place_of_birth_conditions or place_of_birth_alias_conditions) else None
             )
         place_of_birth_results = place_of_birth_query.all()
@@ -266,7 +273,10 @@ async def unified_persons_search(
         # 3. Search correction_of_date_of_birth
         if use_regex:
             word = search_terms[0]
-            date_of_birth_query = db.query(CorrectionOfDateOfBirth).filter(
+            date_of_birth_query = visible_query(
+                db.query(CorrectionOfDateOfBirth),
+                CorrectionOfDateOfBirth,
+            ).filter(
                 or_(
                     func.lower(CorrectionOfDateOfBirth.person_name).op('~*')(f'\\y{word}\\y'),
                     func.lower(CorrectionOfDateOfBirth.person_name).like(f"%{search_lower}%"),
@@ -283,7 +293,10 @@ async def unified_persons_search(
                 CorrectionOfDateOfBirth.alias.ilike(term)
                 for term in search_terms
             ]
-            date_of_birth_query = db.query(CorrectionOfDateOfBirth).filter(
+            date_of_birth_query = visible_query(
+                db.query(CorrectionOfDateOfBirth),
+                CorrectionOfDateOfBirth,
+            ).filter(
                 or_(*(date_of_birth_conditions + date_of_birth_alias_conditions)) if (date_of_birth_conditions or date_of_birth_alias_conditions) else None
             )
         date_of_birth_results = date_of_birth_query.all()
@@ -428,7 +441,10 @@ async def get_entry_details(
         def _safe_iso(value):
             return value.isoformat() if hasattr(value, "isoformat") else value
         if source_type == "change_of_name":
-            entry = db.query(ChangeOfName).filter(ChangeOfName.id == entry_id).first()
+            entry = db.query(ChangeOfName).filter(
+                ChangeOfName.id == entry_id,
+                visible_quality_filter(ChangeOfName),
+            ).first()
             if not entry:
                 raise HTTPException(status_code=404, detail="Entry not found")
             # Parse comma-separated alias names
@@ -456,7 +472,10 @@ async def get_entry_details(
                 "document_filename": entry.document_filename,
             }
         elif source_type == "correction_of_place_of_birth":
-            entry = db.query(CorrectionOfPlaceOfBirth).filter(CorrectionOfPlaceOfBirth.id == entry_id).first()
+            entry = db.query(CorrectionOfPlaceOfBirth).filter(
+                CorrectionOfPlaceOfBirth.id == entry_id,
+                visible_quality_filter(CorrectionOfPlaceOfBirth),
+            ).first()
             if not entry:
                 raise HTTPException(status_code=404, detail="Entry not found")
             return {
@@ -474,7 +493,10 @@ async def get_entry_details(
                 "alias": entry.alias,
             }
         elif source_type == "correction_of_date_of_birth":
-            entry = db.query(CorrectionOfDateOfBirth).filter(CorrectionOfDateOfBirth.id == entry_id).first()
+            entry = db.query(CorrectionOfDateOfBirth).filter(
+                CorrectionOfDateOfBirth.id == entry_id,
+                visible_quality_filter(CorrectionOfDateOfBirth),
+            ).first()
             if not entry:
                 raise HTTPException(status_code=404, detail="Entry not found")
             return {

@@ -49,6 +49,8 @@ class CorrectionOfPlaceOfBirthResponse(CorrectionOfPlaceOfBirthBase):
     id: int
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
+    quality_status: Optional[str] = None
+    quality_reason: Optional[str] = None
 
     class Config:
         from_attributes = True
