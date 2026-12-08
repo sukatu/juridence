@@ -94,6 +94,11 @@ WHERE quality_status <> 'quarantined'
   AND (
       person_name ~ '[0-9]'
       OR person_name ~* '^[[:space:][:punct:]]*[a-z][[:space:]]+-[[:space:]]+'
+      OR person_name ~ '^[[:space:]]*,'
+      OR (
+          lower(btrim(person_name)) = 'lorca'
+          AND lower(btrim(coalesce(profession, ''))) = 'murcia'
+      )
   );
 
 UPDATE correction_of_place_of_birth

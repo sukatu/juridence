@@ -40,6 +40,12 @@ class RecordQualityRuleTests(unittest.TestCase):
     def test_obvious_place_of_birth_ocr_names_are_rejected(self):
         self.assertTrue(is_obviously_malformed_person_name("th3 J2u9l1y"))
         self.assertTrue(is_obviously_malformed_person_name("o - nAgllm adno"))
+        self.assertTrue(is_obviously_malformed_person_name(", Bonn Germany,"))
+        self.assertTrue(
+            is_obviously_malformed_person_name(
+                ", Block B, Arakan Barracks, Burma Camp, Accra,"
+            )
+        )
         self.assertTrue(is_obviously_malformed_person_name("--"))
         self.assertFalse(is_obviously_malformed_person_name("Juliana Addai"))
         self.assertFalse(is_obviously_malformed_person_name("Mr- Wahab Musah Mumuni"))
@@ -58,6 +64,7 @@ class RecordQualityRuleTests(unittest.TestCase):
         for filename in (
             "add_identity_record_quality.sql",
             "quarantine_malformed_place_names.sql",
+            "quarantine_nonidentity_place_fragments.sql",
         ):
             migration_path = migrations / filename
             migration = migration_path.read_text(encoding="utf-8").upper()
@@ -74,6 +81,16 @@ class RecordQualityRuleTests(unittest.TestCase):
 
         self.assertIn("nullif(btrim(document_filename), '') is not null", migration)
         self.assertIn("nullif(btrim(item_number), '') is not null", migration)
+
+    def test_place_fragment_migration_covers_known_location_only_row(self):
+        migration = (
+            Path(__file__).parents[1]
+            / "migrations"
+            / "quarantine_nonidentity_place_fragments.sql"
+        ).read_text(encoding="utf-8").lower()
+
+        self.assertIn("lower(btrim(person_name)) = 'lorca'", migration)
+        self.assertIn("lower(btrim(coalesce(profession, ''))) = 'murcia'", migration)
 
 
 if __name__ == "__main__":

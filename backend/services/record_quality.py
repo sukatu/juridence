@@ -47,6 +47,8 @@ def is_obviously_malformed_person_name(value: Optional[str]) -> bool:
         return True
     if any(character.isdigit() for character in text):
         return True
+    if text.startswith(","):
+        return True
     return bool(re.match(r"^\W*[^\W\d_]\s+-\s+", text, flags=re.UNICODE))
 
 
