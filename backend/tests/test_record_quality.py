@@ -55,17 +55,15 @@ class RecordQualityRuleTests(unittest.TestCase):
 
     def test_quality_migration_is_non_destructive(self):
         migrations = Path(__file__).parents[1] / "migrations"
-        for migration_path in migrations.glob("*identity_record_quality.sql"):
+        for filename in (
+            "add_identity_record_quality.sql",
+            "quarantine_malformed_place_names.sql",
+        ):
+            migration_path = migrations / filename
             migration = migration_path.read_text(encoding="utf-8").upper()
             self.assertNotIn("DELETE FROM", migration)
             self.assertNotIn("DROP TABLE", migration)
             self.assertNotIn("TRUNCATE", migration)
-        follow_up = (migrations / "quarantine_malformed_place_names.sql").read_text(
-            encoding="utf-8"
-        ).upper()
-        self.assertNotIn("DELETE FROM", follow_up)
-        self.assertNotIn("DROP TABLE", follow_up)
-        self.assertNotIn("TRUNCATE", follow_up)
 
     def test_duplicate_cleanup_requires_source_identity(self):
         migration = (
