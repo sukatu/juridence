@@ -66,6 +66,8 @@ class UserResponse(UserBase):
     role: UserRole
     status: UserStatus
     is_admin: bool
+    tenant_id: Optional[int] = None
+    is_tenant_admin: bool = False
     profile_picture: Optional[str]
     subscription_plan: Optional[str]
     is_premium: bool

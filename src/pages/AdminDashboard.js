@@ -103,7 +103,13 @@ import WorkspaceMailboxPage from '../components/admin/WorkspaceMailboxPage';
 import WorkspacePaymentsPage from '../components/admin/WorkspacePaymentsPage';
 import WorkspaceBrandingPage from '../components/admin/WorkspaceBrandingPage';
 import FaqCentrePage from '../components/admin/FaqCentrePage';
-import { apiGet, ensureAuthenticated, logoutSession } from '../utils/api';
+import {
+  apiGet,
+  ensureAuthenticated,
+  isPlatformAdminUser,
+  isWorkspaceAdminUser,
+  logoutSession,
+} from '../utils/api';
 
 ChartJS.register(
   CategoryScale,
@@ -190,27 +196,7 @@ const AdminDashboard = ({ workspaceMode = false }) => {
           const user = JSON.parse(userData);
           setUserInfo(user);
 
-          // Check if user is admin from multiple sources (matching login logic)
-          const isAdminFromStorage = localStorage.getItem('isAdmin') === 'true';
-          const isAdminFromRole = user.role === 'admin' || user.role === 'ADMIN';
-          const isAdminFromFlag = user.is_admin === true;
-          const isAdminFromUserType = user.user_type === 'administrator';
-
-          const isAdminUser = isAdminFromStorage ||
-                             isAdminFromRole ||
-                             isAdminFromFlag ||
-                             isAdminFromUserType;
-
-          console.log('AdminDashboard - Admin check:', {
-            isAdminFromStorage,
-            isAdminFromRole,
-            isAdminFromFlag,
-            isAdminFromUserType,
-            userRole: user.role,
-            userType: user.user_type,
-            isAdmin: user.is_admin,
-            finalDecision: isAdminUser
-          });
+          const isAdminUser = isPlatformAdminUser(user);
 
           setIsAdmin(isAdminUser);
 
@@ -582,6 +568,7 @@ const AdminDashboard = ({ workspaceMode = false }) => {
     || localStorage.getItem('userName')
     || 'Administrator';
   const organisation = userInfo?.organization_name || userInfo?.organisation_name || 'Juridence';
+  const workspaceRole = isWorkspaceAdminUser(userInfo) ? 'Workspace administrator' : 'Workspace user';
   const sessionTime = [
     Math.floor(sessionSeconds / 3600),
     Math.floor((sessionSeconds % 3600) / 60),
@@ -631,7 +618,7 @@ const AdminDashboard = ({ workspaceMode = false }) => {
         <button type="button" className="dd-appbar-link" onClick={() => setActiveTab('help-training')}><HelpCircle size={14} /> Help</button>
         <div className="dd-appbar-user">
           <strong>{displayName}</strong>
-          <span>{workspaceMode ? 'Workspace user' : 'Administrator'} · {organisation}</span>
+          <span>{workspaceMode ? workspaceRole : 'Administrator'} · {organisation}</span>
         </div>
         <button type="button" className="dd-appbar-logout" onClick={handleLogout}>Log out</button>
       </header>
@@ -666,7 +653,7 @@ const AdminDashboard = ({ workspaceMode = false }) => {
       <footer className="dd-statusbar">
         <span className="dd-ready">● Ready</span>
         <span>User <strong>{displayName}</strong></span>
-        <span>Role <strong>{workspaceMode ? 'Workspace user' : 'Administrator'}</strong></span>
+        <span>Role <strong>{workspaceMode ? workspaceRole : 'Administrator'}</strong></span>
         <span>Organisation <strong>{organisation}</strong></span>
         <span>Session <strong>{sessionTime}</strong></span>
         <span>Screen <strong>{screenCode}</strong></span>

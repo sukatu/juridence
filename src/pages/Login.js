@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, LockKeyhole } from 'lucide-react';
-import { apiPost, saveAuthSession } from '../utils/api';
+import {
+  apiPost,
+  isPlatformAdminUser,
+  isWorkspaceAdminUser,
+  saveAuthSession,
+} from '../utils/api';
 import AuthShell from '../components/auth/AuthShell';
 
 const Login = () => {
@@ -32,9 +37,8 @@ const Login = () => {
       const roleValue = user.role?.value || user.role;
       const userRole = roleValue || user.user_type || user.account_type;
       const userType = user.user_type;
-      const isAdminUser = user.is_admin === true
-        || String(roleValue || '').toLowerCase() === 'admin'
-        || userType === 'administrator';
+      const isPlatformAdmin = isPlatformAdminUser(user);
+      const isWorkspaceAdmin = isWorkspaceAdminUser(user);
 
       saveAuthSession(data, { provider: 'email' });
 
@@ -45,9 +49,15 @@ const Login = () => {
         return;
       }
 
-      if (isAdminUser) {
+      if (isPlatformAdmin) {
         localStorage.setItem('userRole', 'admin');
         navigate('/admin');
+        return;
+      }
+
+      if (isWorkspaceAdmin) {
+        localStorage.setItem('userRole', 'workspace_admin');
+        navigate('/workspace');
         return;
       }
 

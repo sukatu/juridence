@@ -61,6 +61,7 @@ const AdminNavbar = ({ activeTab, setActiveTab, onLogout, isSystemAdmin = false 
         { id: 'clients-registrars', label: 'Clients & Registrars', icon: Users },
         { id: 'users', label: 'Users', icon: UserCheck },
         { id: 'roles', label: 'Roles & Permissions', icon: ShieldCheck },
+        { id: 'workspace-branding', label: 'Customise Juridence', icon: Palette },
         { id: 'billing-plan', label: 'Billing & Plan', icon: CreditCard },
         { id: 'subscription-requests', label: 'Subscriptions', icon: FileText },
         { id: 'api-keys', label: 'API & Integrations', icon: KeyRound },

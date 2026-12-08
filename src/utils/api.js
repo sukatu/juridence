@@ -13,7 +13,7 @@ const API_BASE_URL = getApiBaseUrl();
 const AUTH_KEYS = [
   'accessToken', 'isAuthenticated', 'userEmail', 'userName', 'userPicture',
   'userData', 'authProvider', 'userRole', 'userType', 'isAdmin', 'courtType',
-  'entityType', 'entityId',
+  'entityType', 'entityId', 'isTenantAdmin', 'tenantId',
 ];
 
 let refreshPromise = null;
@@ -43,13 +43,30 @@ export const clearAuthSession = ({ notify = true } = {}) => {
 
 const getRoleValue = (user) => user?.role?.value || user?.role;
 
+export const isWorkspaceAdminUser = (user = {}) => {
+  const role = String(getRoleValue(user) || '').toLowerCase();
+  const hasAdminRole = user.is_admin === true
+    || role === 'admin'
+    || user.user_type === 'administrator';
+
+  return user.is_tenant_admin === true || (user.tenant_id != null && hasAdminRole);
+};
+
+export const isPlatformAdminUser = (user = {}) => {
+  const role = String(getRoleValue(user) || '').toLowerCase();
+  const hasAdminRole = user.is_admin === true
+    || role === 'admin'
+    || user.user_type === 'administrator';
+
+  return hasAdminRole && !isWorkspaceAdminUser(user);
+};
+
 export const saveAuthSession = (data, { provider = 'email' } = {}) => {
   const user = data?.user || {};
   const role = getRoleValue(user) || user.user_type || user.account_type;
   const userType = user.user_type;
-  const isAdmin = user.is_admin === true
-    || String(getRoleValue(user) || '').toLowerCase() === 'admin'
-    || userType === 'administrator';
+  const isAdmin = isPlatformAdminUser(user);
+  const isTenantAdmin = isWorkspaceAdminUser(user);
 
   localStorage.setItem('accessToken', data.access_token);
   localStorage.setItem('isAuthenticated', 'true');
@@ -66,6 +83,10 @@ export const saveAuthSession = (data, { provider = 'email' } = {}) => {
   else localStorage.removeItem('userType');
   if (isAdmin) localStorage.setItem('isAdmin', 'true');
   else localStorage.removeItem('isAdmin');
+  if (isTenantAdmin) localStorage.setItem('isTenantAdmin', 'true');
+  else localStorage.removeItem('isTenantAdmin');
+  if (user.tenant_id != null) localStorage.setItem('tenantId', String(user.tenant_id));
+  else localStorage.removeItem('tenantId');
   if (user.court_type) localStorage.setItem('courtType', user.court_type);
   if (user.entity_type) localStorage.setItem('entityType', user.entity_type);
   if (user.entity_id != null) localStorage.setItem('entityId', String(user.entity_id));
