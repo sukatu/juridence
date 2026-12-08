@@ -4,12 +4,16 @@ import {
   ArrowRight,
   BookOpenCheck,
   Building2,
+  Clock3,
+  CreditCard,
   Database,
   FileSearch,
   Files,
   Loader2,
+  Inbox,
   RefreshCw,
   Scale,
+  ShieldCheck,
   Users,
 } from 'lucide-react';
 
@@ -50,6 +54,7 @@ const AdminDashboardOverview = ({ userInfo, onNavigate }) => {
   const [overview, setOverview] = useState(null);
   const [watchlistCount, setWatchlistCount] = useState(0);
   const [reportCount, setReportCount] = useState(readReportCount);
+  const [workspaceOperations, setWorkspaceOperations] = useState({ requests: {}, payments: {}, replies: 0 });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -58,15 +63,24 @@ const AdminDashboardOverview = ({ userInfo, onNavigate }) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError('');
-    const [overviewResult, watchlistResult] = await Promise.allSettled([
+    const [overviewResult, watchlistResult, requestsResult, paymentsResult] = await Promise.allSettled([
       apiGet('/dashboard-search/overview'),
       apiGet('/watchlist/'),
+      apiGet('/workspace/requests', { limit: 250 }),
+      apiGet('/workspace/payments'),
     ]);
     if (overviewResult.status === 'fulfilled') setOverview(overviewResult.value);
     else setError(overviewResult.reason?.message || 'Dashboard data could not be loaded.');
     if (watchlistResult.status === 'fulfilled') {
       setWatchlistCount(Array.isArray(watchlistResult.value) ? watchlistResult.value.length : 0);
     }
+    setWorkspaceOperations({
+      requests: requestsResult.status === 'fulfilled' ? (requestsResult.value?.stats || {}) : {},
+      payments: paymentsResult.status === 'fulfilled' ? (paymentsResult.value?.stats || {}) : {},
+      replies: requestsResult.status === 'fulfilled'
+        ? (requestsResult.value?.requests || []).filter((item) => item.response_message).length
+        : 0,
+    });
     setReportCount(readReportCount());
     setLoading(false);
     setRefreshing(false);
@@ -183,6 +197,16 @@ const AdminDashboardOverview = ({ userInfo, onNavigate }) => {
             </tbody>
             <tfoot><tr><th>Source documents</th><th className="dd-number">{number(totals.bulletin_sources)}</th><td colSpan="4">Companies Bulletin files with retained source metadata</td></tr></tfoot>
           </table>
+        </div>
+      </section>
+
+      <section className="dd-ops-panel dd-workspace-operations">
+        <header><h3>Workspace operations</h3><span>Live account records</span></header>
+        <div>
+          <button type="button" onClick={() => onNavigate('workspace-requests')}><Clock3 size={17} /><span><small>Open requests</small><strong>{number(workspaceOperations.requests.open)}</strong></span><ArrowRight size={13} /></button>
+          <button type="button" onClick={() => onNavigate('workspace-mailbox')}><Inbox size={17} /><span><small>Service desk replies</small><strong>{number(workspaceOperations.replies)}</strong></span><ArrowRight size={13} /></button>
+          <button type="button" onClick={() => onNavigate('workspace-payments')}><CreditCard size={17} /><span><small>Payment records</small><strong>{number(workspaceOperations.payments.total)}</strong></span><ArrowRight size={13} /></button>
+          <button type="button" onClick={() => onNavigate('data-assurance')}><ShieldCheck size={17} /><span><small>Verified lifecycle records</small><strong>{number(totals.lifecycle_verified)}</strong></span><ArrowRight size={13} /></button>
         </div>
       </section>
 

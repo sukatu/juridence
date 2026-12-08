@@ -97,6 +97,12 @@ import LegalCentrePage from '../components/admin/LegalCentrePage';
 import TeamRolesPage from '../components/admin/TeamRolesPage';
 import WorkspaceOverviewPage from '../components/admin/WorkspaceOverviewPage';
 import HelpTrainingPage from '../components/admin/HelpTrainingPage';
+import DataAssuranceControlsPage from '../components/admin/DataAssuranceControlsPage';
+import WorkspaceRequestsPage from '../components/admin/WorkspaceRequestsPage';
+import WorkspaceMailboxPage from '../components/admin/WorkspaceMailboxPage';
+import WorkspacePaymentsPage from '../components/admin/WorkspacePaymentsPage';
+import WorkspaceBrandingPage from '../components/admin/WorkspaceBrandingPage';
+import FaqCentrePage from '../components/admin/FaqCentrePage';
 import { apiGet, ensureAuthenticated, logoutSession } from '../utils/api';
 
 ChartJS.register(
@@ -499,6 +505,16 @@ const AdminDashboard = ({ workspaceMode = false }) => {
         return <FileRepository />;
       case 'data-sources':
         return <DataSourcesPage onNavigate={setActiveTab} canManageSources={!workspaceMode && isAdmin} />;
+      case 'data-assurance':
+        return <DataAssuranceControlsPage onNavigate={setActiveTab} />;
+      case 'workspace-requests':
+        return <WorkspaceRequestsPage onNavigate={setActiveTab} />;
+      case 'workspace-mailbox':
+        return <WorkspaceMailboxPage onNavigate={setActiveTab} />;
+      case 'workspace-payments':
+        return <WorkspacePaymentsPage onNavigate={setActiveTab} />;
+      case 'workspace-branding':
+        return <WorkspaceBrandingPage onNavigate={setActiveTab} />;
       case 'billing-plan':
         return workspaceMode
           ? <BillingPlanPage onNavigate={setActiveTab} />
@@ -507,6 +523,8 @@ const AdminDashboard = ({ workspaceMode = false }) => {
         return <LegalCentrePage />;
       case 'help-training':
         return <HelpTrainingPage onNavigate={setActiveTab} />;
+      case 'faq-centre':
+        return <FaqCentrePage onNavigate={setActiveTab} />;
       case 'system-logs':
         return <LogsViewer />;
       case 'roles':
@@ -535,7 +553,12 @@ const AdminDashboard = ({ workspaceMode = false }) => {
     'search-requests': ['Search Requests', 'JUR.REQ.001'],
     logs: ['Reports & Logs', 'JUR.RPT.001'],
     'data-sources': ['Data Sources', 'JUR.DAT.001'],
+    'data-assurance': ['Data Assurance Controls', 'JUR.DAT.002'],
     'file-repository': ['Data Ingestion', 'JUR.DAT.002'],
+    'workspace-requests': ['Requests & Tracking', 'JUR.REQ.001'],
+    'workspace-mailbox': ['Mailbox', 'JUR.MSG.001'],
+    'workspace-payments': ['Payments', 'JUR.PAY.001'],
+    'workspace-branding': ['Customise Juridence', 'JUR.ADM.002'],
     'billing-plan': ['Billing & Plan', 'JUR.ADM.006'],
     payments: ['Revenue & Billing', 'JUR.ADM.006'],
     'subscription-requests': ['Subscriptions', 'JUR.ADM.007'],
@@ -549,6 +572,7 @@ const AdminDashboard = ({ workspaceMode = false }) => {
     documentation: ['Documentation', 'JUR.DOC.001'],
     'legal-centre': ['Legal Centre', 'JUR.LEG.001'],
     'help-training': ['Help & Training', 'JUR.HLP.001'],
+    'faq-centre': ['FAQs Centre', 'JUR.HLP.002'],
     'system-logs': ['System Logs', 'JUR.ADM.010'],
   };
   const [screenLabel, screenCode] = screenMeta[activeTab] || ['Juridence Workspace', 'JUR.APP.001'];

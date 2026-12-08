@@ -10,10 +10,14 @@ import {
   FileText,
   Files,
   FolderArchive,
+  HelpCircle,
+  Inbox,
   KeyRound,
   Landmark,
   LayoutDashboard,
   LogOut,
+  Palette,
+  Receipt,
   Search,
   ScanSearch,
   Settings,
@@ -82,20 +86,30 @@ const AdminNavbar = ({ activeTab, setActiveTab, onLogout, isSystemAdmin = false 
       items: [
         { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'dashboard-search', label: 'Search', icon: Search },
-        { id: 'watchlist', label: 'Watchlist', icon: BellRing },
+        { id: 'watchlist', label: 'Monitor Parties', icon: BellRing },
         { id: 'due-diligence-reports', label: 'Reports', icon: Files },
       ],
     },
     {
       label: 'Data',
       items: [
+        { id: 'data-assurance', label: 'Data Assurance Controls', icon: ShieldCheck },
         { id: 'data-sources', label: 'Data Sources', icon: Database },
+      ],
+    },
+    {
+      label: 'Requests',
+      items: [
+        { id: 'workspace-requests', label: 'Requests & Tracking', icon: CheckSquare },
+        { id: 'workspace-mailbox', label: 'Mailbox', icon: Inbox },
+        { id: 'workspace-payments', label: 'Payments', icon: Receipt },
       ],
     },
     {
       label: 'Organisation',
       items: [
         { id: 'team-roles', label: 'Team & Roles', icon: Users },
+        { id: 'workspace-branding', label: 'Customise Juridence', icon: Palette },
         { id: 'billing-plan', label: 'Billing & Plan', icon: CreditCard },
         { id: 'api-keys', label: 'API & Integrations', icon: KeyRound },
         { id: 'audit-logs', label: 'Audit Log', icon: ShieldCheck },
@@ -103,8 +117,10 @@ const AdminNavbar = ({ activeTab, setActiveTab, onLogout, isSystemAdmin = false 
       ],
     },
     {
-      label: 'Legal',
+      label: 'Help & legal',
       items: [
+        { id: 'help-training', label: 'Help & Training', icon: BookOpen },
+        { id: 'faq-centre', label: 'FAQs Centre', icon: HelpCircle },
         { id: 'legal-centre', label: 'Legal Centre', icon: BookOpen },
       ],
     },

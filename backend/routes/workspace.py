@@ -1,17 +1,77 @@
 from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, validator
 from sqlalchemy import MetaData, Table, func, select
 from sqlalchemy.orm import Session
 
 from auth import get_current_user
 from database import get_db
+from models.payment import Payment, PaymentStatus
+from models.request_details import EntityType, Priority, RequestDetails, RequestStatus, RequestType
 from models.security import LoginSession, SecurityEvent, TwoFactorAuth
+from models.tenant import Tenant
 from models.user import User, UserRole, UserStatus
 
 
 router = APIRouter(prefix="/api/workspace", tags=["workspace"])
+
+
+class WorkspaceRequestCreate(BaseModel):
+    request_type: RequestType = RequestType.OTHER
+    entity_type: EntityType = EntityType.COMPANY
+    entity_id: Optional[int] = None
+    entity_name: Optional[str] = None
+    case_suit_number: Optional[str] = None
+    message: str
+    priority: Priority = Priority.MEDIUM
+    is_urgent: bool = False
+
+    @validator("message")
+    def validate_message(cls, value):
+        value = (value or "").strip()
+        if len(value) < 10:
+            raise ValueError("Please provide at least 10 characters describing the request")
+        return value
+
+    @validator("entity_name", "case_suit_number")
+    def clean_optional_text(cls, value):
+        return value.strip() if value and value.strip() else None
+
+
+class WorkspaceBrandingUpdate(BaseModel):
+    app_name: Optional[str] = None
+    app_tagline: Optional[str] = None
+    logo_url: Optional[str] = None
+    primary_color: Optional[str] = None
+    secondary_color: Optional[str] = None
+    accent_color: Optional[str] = None
+    font_family: Optional[str] = None
+
+    @validator("primary_color", "secondary_color", "accent_color")
+    def validate_colour(cls, value):
+        if value is None:
+            return value
+        value = value.strip()
+        if len(value) != 7 or not value.startswith("#"):
+            raise ValueError("Colours must use six-digit hexadecimal notation")
+        try:
+            int(value[1:], 16)
+        except ValueError as exc:
+            raise ValueError("Colours must use six-digit hexadecimal notation") from exc
+        return value.upper()
+
+    @validator("app_name", "app_tagline", "font_family")
+    def clean_branding_text(cls, value):
+        return value.strip() if value and value.strip() else None
+
+    @validator("logo_url")
+    def validate_logo_url(cls, value):
+        value = value.strip() if value and value.strip() else None
+        if value and not value.startswith(("https://", "http://", "/")):
+            raise ValueError("Logo URLs must use HTTP, HTTPS or an application-relative path")
+        return value
 
 
 def _workspace_users(db: Session, current_user: User):
@@ -43,6 +103,76 @@ def _role_label(user: User) -> str:
 
 def _status_value(user: User) -> str:
     return user.status.value if hasattr(user.status, "value") else str(user.status or "active")
+
+
+def _workspace_organization_names(db: Session, current_user: User):
+    names = {(current_user.organization or "").strip().lower()}
+    if current_user.tenant_id:
+        tenant_name = db.query(Tenant.name).filter(Tenant.id == current_user.tenant_id).scalar()
+        names.add((tenant_name or "").strip().lower())
+    return sorted(name for name in names if name)
+
+
+def _workspace_request_query(db: Session, current_user: User):
+    query = db.query(RequestDetails)
+    organizations = _workspace_organization_names(db, current_user)
+    if _is_workspace_admin(current_user) and organizations:
+        return query.filter(
+            func.lower(func.trim(RequestDetails.requester_organization)).in_(organizations)
+        )
+    return query.filter(func.lower(RequestDetails.requester_email) == current_user.email.lower())
+
+
+def _workspace_primary_organization(db: Session, current_user: User):
+    organizations = _workspace_organization_names(db, current_user)
+    if current_user.tenant_id:
+        tenant_name = db.query(Tenant.name).filter(Tenant.id == current_user.tenant_id).scalar()
+        if tenant_name and tenant_name.strip():
+            return tenant_name.strip()
+    return current_user.organization or (organizations[0] if organizations else None)
+
+
+def _request_value(value):
+    return value.value if hasattr(value, "value") else value
+
+
+def _workspace_request_payload(item: RequestDetails):
+    return {
+        "id": item.id,
+        "reference": f"REQ-{item.id:05d}",
+        "request_type": _request_value(item.request_type),
+        "entity_type": _request_value(item.entity_type),
+        "entity_id": item.entity_id,
+        "entity_name": item.entity_name,
+        "case_suit_number": item.case_suit_number,
+        "message": item.message,
+        "status": _request_value(item.status),
+        "priority": _request_value(item.priority),
+        "is_urgent": bool(item.is_urgent),
+        "requester_name": item.requester_name,
+        "requester_email": item.requester_email,
+        "requester_organization": item.requester_organization,
+        "assigned_to": item.assigned_to,
+        "response_message": item.response_message,
+        "created_at": item.created_at.isoformat() if item.created_at else None,
+        "updated_at": item.updated_at.isoformat() if item.updated_at else None,
+        "completed_at": item.completed_at.isoformat() if item.completed_at else None,
+    }
+
+
+def _tenant_branding_payload(tenant: Optional[Tenant], current_user: User):
+    return {
+        "tenant_id": tenant.id if tenant else current_user.tenant_id,
+        "organization": tenant.name if tenant else (current_user.organization or "Personal workspace"),
+        "app_name": tenant.app_name if tenant else "Juridence",
+        "app_tagline": tenant.app_tagline if tenant else "Due diligence platform",
+        "logo_url": tenant.logo_url if tenant else None,
+        "primary_color": tenant.primary_color if tenant else "#022658",
+        "secondary_color": tenant.secondary_color if tenant else "#0A3270",
+        "accent_color": tenant.accent_color if tenant else "#1D5FB8",
+        "font_family": tenant.font_family if tenant else "Inter",
+        "can_manage": bool(tenant and _is_workspace_admin(current_user)),
+    }
 
 
 def _workspace_log_rows(
@@ -167,6 +297,174 @@ async def get_workspace_team(
             "role_counts": role_counts,
         },
     }
+
+
+@router.get("/requests")
+async def get_workspace_requests(
+    status: Optional[RequestStatus] = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    base_query = _workspace_request_query(db, current_user)
+    count_rows = (
+        base_query.with_entities(RequestDetails.status, func.count(RequestDetails.id))
+        .group_by(RequestDetails.status)
+        .all()
+    )
+    counts = {value.value: 0 for value in RequestStatus}
+    for request_status, count in count_rows:
+        counts[_request_value(request_status)] = count
+
+    query = base_query
+    if status:
+        query = query.filter(RequestDetails.status == status)
+    items = query.order_by(RequestDetails.created_at.desc()).limit(limit).all()
+    return {
+        "can_manage": _is_workspace_admin(current_user),
+        "requests": [_workspace_request_payload(item) for item in items],
+        "stats": {
+            "total": sum(counts.values()),
+            "shown": len(items),
+            "open": counts.get(RequestStatus.PENDING.value, 0) + counts.get(RequestStatus.IN_PROGRESS.value, 0),
+            "completed": counts.get(RequestStatus.COMPLETED.value, 0),
+            "rejected": counts.get(RequestStatus.REJECTED.value, 0),
+            "cancelled": counts.get(RequestStatus.CANCELLED.value, 0),
+            "by_status": counts,
+        },
+    }
+
+
+@router.post("/requests")
+async def create_workspace_request(
+    request_data: WorkspaceRequestCreate,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    display_name = f"{current_user.first_name} {current_user.last_name}".strip() or current_user.email
+    item = RequestDetails(
+        request_type=request_data.request_type,
+        entity_type=request_data.entity_type,
+        entity_id=request_data.entity_id,
+        entity_name=request_data.entity_name,
+        case_suit_number=request_data.case_suit_number,
+        message=request_data.message,
+        status=RequestStatus.PENDING,
+        requester_name=display_name,
+        requester_email=current_user.email,
+        requester_phone=current_user.phone_number,
+        requester_organization=_workspace_primary_organization(db, current_user),
+        priority=request_data.priority,
+        is_urgent=request_data.is_urgent,
+        source_ip=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+        referrer=request.headers.get("referer"),
+    )
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return _workspace_request_payload(item)
+
+
+@router.get("/requests/{request_id}")
+async def get_workspace_request(
+    request_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    item = _workspace_request_query(db, current_user).filter(RequestDetails.id == request_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Request not found in this workspace")
+    return _workspace_request_payload(item)
+
+
+@router.get("/payments")
+async def get_workspace_payments(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    member_ids = [current_user.id]
+    if _is_workspace_admin(current_user):
+        member_ids = [user.id for user in _workspace_users(db, current_user).all()] or member_ids
+    payments = db.query(Payment).filter(Payment.user_id.in_(member_ids)).order_by(Payment.created_at.desc()).limit(250).all()
+    rows = []
+    for payment in payments:
+        status_value = _request_value(payment.status)
+        rows.append({
+            "id": payment.id,
+            "reference": f"PAY-{payment.id:06d}",
+            "subscription_id": payment.subscription_id,
+            "user_id": payment.user_id,
+            "amount": float(payment.amount or 0),
+            "currency": payment.currency,
+            "status": status_value,
+            "payment_method": payment.payment_method,
+            "last_four": payment.last_four,
+            "billing_period_start": payment.billing_period_start.isoformat() if payment.billing_period_start else None,
+            "billing_period_end": payment.billing_period_end.isoformat() if payment.billing_period_end else None,
+            "created_at": payment.created_at.isoformat() if payment.created_at else None,
+            "paid_at": payment.paid_at.isoformat() if payment.paid_at else None,
+        })
+    completed = [row for row in rows if row["status"] == PaymentStatus.COMPLETED.value]
+    pending = [row for row in rows if row["status"] == PaymentStatus.PENDING.value]
+    return {
+        "payments": rows,
+        "stats": {
+            "total": len(rows),
+            "paid": len(completed),
+            "pending": len(pending),
+            "paid_value": round(sum(row["amount"] for row in completed), 2),
+            "pending_value": round(sum(row["amount"] for row in pending), 2),
+        },
+    }
+
+
+@router.get("/branding")
+async def get_workspace_branding(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    tenant = db.query(Tenant).filter(Tenant.id == current_user.tenant_id).first() if current_user.tenant_id else None
+    return _tenant_branding_payload(tenant, current_user)
+
+
+@router.patch("/branding")
+async def update_workspace_branding(
+    branding: WorkspaceBrandingUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not current_user.tenant_id:
+        raise HTTPException(status_code=400, detail="This account is not linked to an organisation workspace")
+    if not _is_workspace_admin(current_user):
+        raise HTTPException(status_code=403, detail="Only a workspace administrator can update branding")
+    tenant = db.query(Tenant).filter(Tenant.id == current_user.tenant_id).first()
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Organisation workspace not found")
+    update_data = branding.dict(exclude_unset=True)
+    required_fields = {
+        "app_name",
+        "app_tagline",
+        "primary_color",
+        "secondary_color",
+        "accent_color",
+        "font_family",
+    }
+    cleared_required_fields = sorted(
+        field for field in required_fields if field in update_data and update_data[field] is None
+    )
+    if cleared_required_fields:
+        raise HTTPException(
+            status_code=422,
+            detail=f"These branding fields cannot be empty: {', '.join(cleared_required_fields)}",
+        )
+    for field, value in update_data.items():
+        setattr(tenant, field, value)
+    tenant.updated_by = current_user.id
+    db.commit()
+    db.refresh(tenant)
+    return _tenant_branding_payload(tenant, current_user)
 
 
 @router.get("/audit")
