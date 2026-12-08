@@ -50,10 +50,11 @@ describe('API URL resolution', () => {
 
   test.each([
     ['/people/search', '/api/people/search'],
-    ['/change-of-name', '/api/change-of-name'],
-    ['/correction-of-place-of-birth', '/api/correction-of-place-of-birth'],
-    ['/correction-of-date-of-birth', '/api/correction-of-date-of-birth'],
-    ['/marriage-officers', '/api/marriage-officers'],
+    ['/people/', '/api/people/'],
+    ['/change-of-name/', '/api/change-of-name/'],
+    ['/correction-of-place-of-birth/', '/api/correction-of-place-of-birth/'],
+    ['/correction-of-date-of-birth/', '/api/correction-of-date-of-birth/'],
+    ['/marriage-officers/', '/api/marriage-officers/'],
   ])('routes %s through the production API proxy', (endpoint, expected) => {
     expect(resolveApiUrl(endpoint, {
       hostname: productionHost,
@@ -69,16 +70,16 @@ describe('API URL resolution', () => {
   });
 
   test('keeps the configured API server during local development', () => {
-    expect(resolveApiUrl('/change-of-name', {
+    expect(resolveApiUrl('/change-of-name/', {
       hostname: 'localhost',
       configuredUrl: 'http://localhost:8002/api',
-    })).toBe('http://localhost:8002/api/change-of-name');
+    })).toBe('http://localhost:8002/api/change-of-name/');
   });
 
   test('preserves an intentional non-loopback API host', () => {
-    expect(resolveApiUrl('/change-of-name', {
+    expect(resolveApiUrl('/change-of-name/', {
       hostname: productionHost,
       configuredUrl: 'https://api.juridence.example/api',
-    })).toBe('https://api.juridence.example/api/change-of-name');
+    })).toBe('https://api.juridence.example/api/change-of-name/');
   });
 });

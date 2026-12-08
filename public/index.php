@@ -69,6 +69,23 @@ curl_setopt_array($curl, [
 
         $name = strtolower(strtok($trimmedHeader, ':') ?: '');
         $excludedResponseHeaders = ['connection', 'content-length', 'transfer-encoding'];
+        if ($name === 'location') {
+            $location = trim(substr($trimmedHeader, strpos($trimmedHeader, ':') + 1));
+            $parts = parse_url($location);
+            $internalHosts = ['127.0.0.1', 'localhost', '0.0.0.0', '::1'];
+
+            if (isset($parts['host']) && in_array(strtolower($parts['host']), $internalHosts, true)) {
+                $relativeLocation = $parts['path'] ?? '/';
+                if (isset($parts['query'])) {
+                    $relativeLocation .= '?' . $parts['query'];
+                }
+                if (isset($parts['fragment'])) {
+                    $relativeLocation .= '#' . $parts['fragment'];
+                }
+                header('Location: ' . $relativeLocation, false);
+                return $length;
+            }
+        }
         if (!in_array($name, $excludedResponseHeaders, true)) {
             header($trimmedHeader, false);
         }
