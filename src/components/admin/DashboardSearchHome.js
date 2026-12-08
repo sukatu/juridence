@@ -14,7 +14,7 @@ const DATABASES = [
   ['cases', 'Pending cases'],
   ['judgments', 'Judgments'],
   ['strike', 'Intended strike-off'],
-  ['dissolved', 'Dissolved companies'],
+  ['dissolved', 'Dissolution notices'],
   ['winding', 'Winding up'],
   ['liquidation', 'Liquidation'],
   ['incorporation', 'Incorporation'],

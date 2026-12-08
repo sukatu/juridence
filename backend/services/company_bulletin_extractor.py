@@ -10,7 +10,12 @@ from typing import Any, Dict, Iterable, List, Optional
 import pdfplumber
 
 
-EXTRACTION_VERSION = "1.0"
+EXTRACTION_VERSION = "1.1"
+
+INTENDED_DISSOLUTION_LIST_TITLE = (
+    "LIST OF COMPANIES TO BE DISSOLVED WITHOUT FULL WINDING UP"
+)
+INTENDED_DISSOLUTION_STAGE = "INTENDED_DISSOLUTION_WITHOUT_FULL_WINDING_UP"
 
 NOTICE_TYPES = {
     "DISSOLUTION": "COMPANY_DISSOLUTION",
@@ -58,6 +63,7 @@ class ExtractedNotice:
     old_company_name: Optional[str] = None
     new_company_name: Optional[str] = None
     registration_number: Optional[str] = None
+    notice_reference: Optional[str] = None
     source_item_number: Optional[str] = None
     source_page: Optional[int] = None
     publication_date: Optional[date] = None
@@ -74,10 +80,13 @@ class ExtractedNotice:
     act_reference: Optional[str] = None
     registrar_name: Optional[str] = None
     liquidator_name: Optional[str] = None
+    liquidator_contact: Optional[str] = None
     registered_address: Optional[str] = None
     raw_text: Optional[str] = None
     extraction_confidence: float = 0.55
     review_status: str = "NEEDS_REVIEW"
+    is_verified: bool = False
+    verification_notes: Optional[str] = None
     metadata: Dict[str, Any] = field(default_factory=dict)
 
 
@@ -491,6 +500,116 @@ def _bulk_company_list_notices(
     return notices
 
 
+def _intended_dissolution_list_notices(
+    page_texts: List[str], publication_date: Optional[date]
+) -> List[ExtractedNotice]:
+    """Extract a complete, ordered ORC intended-dissolution company list."""
+    opening = normalized_key("\n".join(page_texts[:2]))
+    if normalized_key(INTENDED_DISSOLUTION_LIST_TITLE) not in opening:
+        return []
+
+    row_pattern = re.compile(r"^\s*(\d{1,6})\s+(.+?)\s*$")
+    notices: List[ExtractedNotice] = []
+    expected_item = 1
+    for page_number, page_text in enumerate(page_texts, start=1):
+        for line in page_text.splitlines():
+            match = row_pattern.match(line)
+            if not match:
+                continue
+
+            item_number = int(match.group(1))
+            company_name = _clean_company_name(match.group(2))
+            if item_number != expected_item:
+                raise ValueError(
+                    "Intended-dissolution list sequence is incomplete: "
+                    f"expected item {expected_item}, found {item_number} on page {page_number}."
+                )
+            if not company_name or sum(character.isalnum() for character in company_name) < 2:
+                raise ValueError(
+                    f"Intended-dissolution item {item_number} has no usable company name."
+                )
+
+            notices.append(
+                ExtractedNotice(
+                    notice_type="COMPANY_DISSOLUTION",
+                    company_name=company_name,
+                    source_item_number=str(item_number),
+                    source_page=page_number,
+                    publication_date=publication_date,
+                    event_date=publication_date,
+                    raw_text=line.strip(),
+                    extraction_confidence=0.99,
+                    review_status="VERIFIED",
+                    is_verified=True,
+                    verification_notes=(
+                        "Extracted from the PDF text layer and validated against the "
+                        "continuous printed item sequence."
+                    ),
+                    metadata={
+                        "extraction_basis": "numbered-company-table",
+                        "notice_stage": INTENDED_DISSOLUTION_STAGE,
+                        "source_list_title": INTENDED_DISSOLUTION_LIST_TITLE,
+                    },
+                )
+            )
+            expected_item += 1
+
+    if not notices:
+        raise ValueError(
+            "The intended-dissolution list heading was found, but no numbered rows were extracted."
+        )
+    return notices
+
+
+def apply_bulletin_metadata(
+    bulletin: ExtractedBulletin,
+    *,
+    publication_date: Optional[date] = None,
+    publication_title: Optional[str] = None,
+    source_authority: Optional[str] = None,
+    notice_reference: Optional[str] = None,
+    objection_deadline: Optional[date] = None,
+    statutory_section: Optional[str] = None,
+    act_reference: Optional[str] = None,
+    notice_stage: Optional[str] = None,
+) -> ExtractedBulletin:
+    """Apply document-level context that is supplied alongside a source PDF."""
+    if publication_date:
+        bulletin.issue_date = publication_date
+        bulletin.publication_date = publication_date
+    if publication_title:
+        bulletin.metadata["publication_title"] = publication_title
+    if source_authority:
+        bulletin.metadata["source_authority"] = source_authority
+    if notice_reference:
+        bulletin.metadata["notice_reference"] = notice_reference
+    if objection_deadline:
+        bulletin.metadata["objection_deadline"] = objection_deadline.isoformat()
+    if statutory_section:
+        bulletin.metadata["statutory_section"] = statutory_section
+    if act_reference:
+        bulletin.metadata["act_reference"] = act_reference
+    if notice_stage:
+        bulletin.metadata["notice_stage"] = notice_stage
+
+    for notice in bulletin.notices:
+        if publication_date:
+            notice.publication_date = publication_date
+            if notice.event_date is None:
+                notice.event_date = publication_date
+        if notice_reference:
+            notice.notice_reference = notice_reference
+        if objection_deadline:
+            notice.objection_deadline = objection_deadline
+        if statutory_section:
+            notice.statutory_section = statutory_section
+        if act_reference:
+            notice.act_reference = act_reference
+        if notice_stage:
+            notice.metadata["notice_stage"] = notice_stage
+    return bulletin
+
+
 def notice_record_key(source_sha256: str, notice: ExtractedNotice) -> str:
     material = "|".join(
         [
@@ -574,15 +693,17 @@ def extract_company_bulletin(path: Path) -> ExtractedBulletin:
     first_pages = "\n".join(page_texts[:2])
     publication_date = _extract_publication_date(first_pages, path.name)
     source_sha256 = sha256_file(path)
-    notices = _summary_notices(page_texts, publication_date)
-    notices.extend(_incorporation_notices(page_texts, publication_date))
-    notices.extend(_name_change_notices(page_texts, publication_date))
+    notices = _intended_dissolution_list_notices(page_texts, publication_date)
     if not notices:
-        bulk_notices = _bulk_company_list_notices(page_texts, publication_date)
-        if bulk_notices:
-            ocr_page_texts = _ocr_page_texts(path, page_count)
-            ocr_notices = _bulk_company_list_notices(ocr_page_texts, publication_date)
-            notices.extend(ocr_notices or bulk_notices)
+        notices = _summary_notices(page_texts, publication_date)
+        notices.extend(_incorporation_notices(page_texts, publication_date))
+        notices.extend(_name_change_notices(page_texts, publication_date))
+        if not notices:
+            bulk_notices = _bulk_company_list_notices(page_texts, publication_date)
+            if bulk_notices:
+                ocr_page_texts = _ocr_page_texts(path, page_count)
+                ocr_notices = _bulk_company_list_notices(ocr_page_texts, publication_date)
+                notices.extend(ocr_notices or bulk_notices)
 
     deduplicated = {}
     for notice in notices:
@@ -601,7 +722,11 @@ def extract_company_bulletin(path: Path) -> ExtractedBulletin:
         notices=list(deduplicated.values()),
         metadata={
             "source_authority": "Office of the Registrar of Companies, Ghana",
-            "publication_title": "Companies Bulletin",
+            "publication_title": (
+                "List of Companies to be Dissolved Without Full Winding Up"
+                if notices and notices[0].metadata.get("notice_stage") == INTENDED_DISSOLUTION_STAGE
+                else "Companies Bulletin"
+            ),
             "text_layer_present": any(bool(text.strip()) for text in page_texts),
             "extraction_version": EXTRACTION_VERSION,
         },

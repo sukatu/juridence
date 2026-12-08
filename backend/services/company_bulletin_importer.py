@@ -1,6 +1,6 @@
 from dataclasses import asdict
 from datetime import datetime, timezone
-from typing import Dict
+from typing import Dict, Iterable, List
 
 from sqlalchemy.orm import Session
 
@@ -22,8 +22,11 @@ def import_bulletin(db: Session, bulletin: ExtractedBulletin) -> Dict[str, int]:
     source_created = 0
     if not source:
         source = CompanyBulletinSource(
-            publication_title="Companies Bulletin",
-            source_authority="Office of the Registrar of Companies, Ghana",
+            publication_title=bulletin.metadata.get("publication_title") or "Companies Bulletin",
+            source_authority=(
+                bulletin.metadata.get("source_authority")
+                or "Office of the Registrar of Companies, Ghana"
+            ),
             volume_number=bulletin.volume_number,
             issue_date=bulletin.issue_date,
             publication_date=bulletin.publication_date,
@@ -43,16 +46,23 @@ def import_bulletin(db: Session, bulletin: ExtractedBulletin) -> Dict[str, int]:
         db.flush()
         source_created = 1
 
+    keyed_notices = [
+        (notice_record_key(bulletin.source_sha256, extracted), extracted)
+        for extracted in bulletin.notices
+    ]
+    existing_keys = set()
+    for key_batch in _chunks([key for key, _ in keyed_notices], 500):
+        existing_keys.update(
+            key
+            for (key,) in db.query(CompanyLifecycleNotice.record_key)
+            .filter(CompanyLifecycleNotice.record_key.in_(key_batch))
+            .all()
+        )
+
     inserted = 0
     skipped = 0
-    for extracted in bulletin.notices:
-        record_key = notice_record_key(bulletin.source_sha256, extracted)
-        exists = (
-            db.query(CompanyLifecycleNotice.id)
-            .filter(CompanyLifecycleNotice.record_key == record_key)
-            .first()
-        )
-        if exists:
+    for record_key, extracted in keyed_notices:
+        if record_key in existing_keys:
             skipped += 1
             continue
 
@@ -66,6 +76,8 @@ def import_bulletin(db: Session, bulletin: ExtractedBulletin) -> Dict[str, int]:
         )
         db.add(notice)
         inserted += 1
+        if inserted % 1000 == 0:
+            db.flush()
 
     db.commit()
     return {
@@ -73,3 +85,8 @@ def import_bulletin(db: Session, bulletin: ExtractedBulletin) -> Dict[str, int]:
         "notices_inserted": inserted,
         "notices_skipped": skipped,
     }
+
+
+def _chunks(values: List[str], size: int) -> Iterable[List[str]]:
+    for index in range(0, len(values), size):
+        yield values[index:index + size]
