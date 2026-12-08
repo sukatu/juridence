@@ -2,14 +2,34 @@
  * Authenticated API client with automatic session renewal.
  */
 
-const getApiBaseUrl = () => {
-  if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-    return '/api';
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '0.0.0.0', '::1']);
+
+const browserHostname = () => (
+  typeof window === 'undefined' ? '' : window.location.hostname.toLowerCase()
+);
+
+const isLoopbackHost = (hostname = '') => LOOPBACK_HOSTS.has(hostname.toLowerCase());
+
+const urlHostname = (value) => {
+  try {
+    return new URL(value).hostname.toLowerCase();
+  } catch {
+    return '';
   }
-  return process.env.REACT_APP_API_URL || '/api';
 };
 
-const API_BASE_URL = getApiBaseUrl();
+export const resolveApiBaseUrl = ({
+  hostname = browserHostname(),
+  configuredUrl = process.env.REACT_APP_API_URL,
+} = {}) => {
+  const configured = String(configuredUrl || '').trim().replace(/\/$/, '');
+  if (!configured) return '/api';
+
+  // A deployed browser can never reach a loopback API on the server. Always use
+  // the same-origin proxy when a local development URL leaks into a build.
+  if (!isLoopbackHost(hostname) && isLoopbackHost(urlHostname(configured))) return '/api';
+  return configured;
+};
 const AUTH_KEYS = [
   'accessToken', 'isAuthenticated', 'userEmail', 'userName', 'userPicture',
   'userData', 'authProvider', 'userRole', 'userType', 'isAdmin', 'courtType',
@@ -18,12 +38,27 @@ const AUTH_KEYS = [
 
 let refreshPromise = null;
 
-const buildUrl = (endpoint) => {
-  const url = endpoint.startsWith('/api/')
-    ? endpoint
-    : `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
+export const resolveApiUrl = (endpoint, options = {}) => {
+  const value = String(endpoint || '');
+  const hostname = String(options.hostname ?? browserHostname()).toLowerCase();
+
+  if (/^https?:\/\//i.test(value)) {
+    const targetHostname = urlHostname(value);
+    if (!isLoopbackHost(hostname) && isLoopbackHost(targetHostname)) {
+      const target = new URL(value);
+      return `${target.pathname}${target.search}${target.hash}`;
+    }
+    return value;
+  }
+
+  const apiBaseUrl = resolveApiBaseUrl({ ...options, hostname });
+  const url = value === '/api' || value.startsWith('/api/')
+    ? value
+    : `${apiBaseUrl}${value.startsWith('/') ? value : `/${value}`}`;
   return url.replace(/([^:]\/)\/+/g, '$1');
 };
+
+const buildUrl = (endpoint) => resolveApiUrl(endpoint);
 
 export const getAuthToken = () => (
   localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken')

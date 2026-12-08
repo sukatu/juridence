@@ -29,7 +29,7 @@ const TABS = [
 const FIELD_CONFIGS = {
   people: {
     title: 'person record',
-    endpoint: '/api/people',
+    endpoint: '/people',
     fields: [
       { name: 'first_name', label: 'First name', required: true },
       { name: 'last_name', label: 'Last name', required: true },
@@ -49,7 +49,7 @@ const FIELD_CONFIGS = {
   },
   change_of_name: {
     title: 'change of name notice',
-    endpoint: '/api/change-of-name',
+    endpoint: '/change-of-name',
     numericFields: ['page_number', 'person_id'],
     fields: [
       { name: 'item_number', label: 'Item number', required: true },
@@ -73,7 +73,7 @@ const FIELD_CONFIGS = {
   },
   correction_of_place_of_birth: {
     title: 'place of birth correction',
-    endpoint: '/api/correction-of-place-of-birth',
+    endpoint: '/correction-of-place-of-birth',
     numericFields: ['item_number', 'gazette_number', 'page', 'person_id'],
     fields: [
       { name: 'item_number', label: 'Item number', type: 'number', required: true },
@@ -96,7 +96,7 @@ const FIELD_CONFIGS = {
   },
   correction_of_date_of_birth: {
     title: 'date of birth correction',
-    endpoint: '/api/correction-of-date-of-birth',
+    endpoint: '/correction-of-date-of-birth',
     numericFields: ['page', 'person_id'],
     fields: [
       { name: 'item_number', label: 'Item number', required: true },
@@ -119,7 +119,7 @@ const FIELD_CONFIGS = {
   },
   marriage_officers: {
     title: 'marriage officer appointment',
-    endpoint: '/api/marriage-officers',
+    endpoint: '/marriage-officers',
     numericFields: ['page_number', 'person_id'],
     fields: [
       { name: 'officer_name', label: 'Officer name', required: true },
@@ -208,7 +208,7 @@ const PeopleRelationshipsPage = ({ userInfo, onNavigate, onLogout }) => {
         if (recordView === 'curated') params.record_quality = 'curated';
         if (recordView === 'case_extracted') params.record_quality = 'case_extracted';
         if (recordView === 'unreviewed') params.is_verified = false;
-        const response = await apiGet('/api/people/search', params);
+        const response = await apiGet('/people/search', params);
         setRecords(response.people || []);
         setTotal(Number(response.total || 0));
         setTotalPages(Number(response.total_pages || 0));
