@@ -6,6 +6,7 @@ from services.record_quality import (
     has_meaningful_date_correction,
     has_meaningful_name_change,
     has_meaningful_place_correction,
+    is_obviously_malformed_person_name,
     normalized_text,
 )
 
@@ -36,6 +37,15 @@ class RecordQualityRuleTests(unittest.TestCase):
         self.assertFalse(has_meaningful_place_correction(None, ""))
         self.assertFalse(has_meaningful_place_correction("Accra", " accra "))
 
+    def test_obvious_place_of_birth_ocr_names_are_rejected(self):
+        self.assertTrue(is_obviously_malformed_person_name("th3 J2u9l1y"))
+        self.assertTrue(is_obviously_malformed_person_name("o - nAgllm adno"))
+        self.assertTrue(is_obviously_malformed_person_name("--"))
+        self.assertFalse(is_obviously_malformed_person_name("Juliana Addai"))
+        self.assertFalse(is_obviously_malformed_person_name("Mr- Wahab Musah Mumuni"))
+        self.assertFalse(is_obviously_malformed_person_name("A-B Mensah"))
+        self.assertFalse(is_obviously_malformed_person_name("Nana Osei-Tutu"))
+
     def test_date_correction_requires_two_distinct_dates(self):
         old_date = date(1990, 1, 1)
         new_date = date(1991, 1, 1)
@@ -44,15 +54,18 @@ class RecordQualityRuleTests(unittest.TestCase):
         self.assertFalse(has_meaningful_date_correction(None, new_date))
 
     def test_quality_migration_is_non_destructive(self):
-        migration = (
-            Path(__file__).parents[1]
-            / "migrations"
-            / "add_identity_record_quality.sql"
-        ).read_text(encoding="utf-8").upper()
-
-        self.assertNotIn("DELETE FROM", migration)
-        self.assertNotIn("DROP TABLE", migration)
-        self.assertNotIn("TRUNCATE", migration)
+        migrations = Path(__file__).parents[1] / "migrations"
+        for migration_path in migrations.glob("*identity_record_quality.sql"):
+            migration = migration_path.read_text(encoding="utf-8").upper()
+            self.assertNotIn("DELETE FROM", migration)
+            self.assertNotIn("DROP TABLE", migration)
+            self.assertNotIn("TRUNCATE", migration)
+        follow_up = (migrations / "quarantine_malformed_place_names.sql").read_text(
+            encoding="utf-8"
+        ).upper()
+        self.assertNotIn("DELETE FROM", follow_up)
+        self.assertNotIn("DROP TABLE", follow_up)
+        self.assertNotIn("TRUNCATE", follow_up)
 
     def test_duplicate_cleanup_requires_source_identity(self):
         migration = (

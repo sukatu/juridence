@@ -1,5 +1,6 @@
 """Shared record-quality rules for Gazette-derived identity datasets."""
 
+import re
 from typing import Optional
 
 QUALITY_ACTIVE = "active"
@@ -37,6 +38,16 @@ def has_meaningful_place_correction(
     if not old_value and not new_value:
         return False
     return not (old_value and new_value and old_value == new_value)
+
+
+def is_obviously_malformed_person_name(value: Optional[str]) -> bool:
+    """Identify high-confidence OCR fragments that cannot be person names."""
+    text = " ".join((value or "").split())
+    if not text or sum(character.isalpha() for character in text) < 3:
+        return True
+    if any(character.isdigit() for character in text):
+        return True
+    return bool(re.match(r"^\W*[^\W\d_]\s+-\s+", text, flags=re.UNICODE))
 
 
 def has_meaningful_date_correction(old_date, new_date) -> bool:

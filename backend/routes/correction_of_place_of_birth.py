@@ -15,6 +15,7 @@ from schemas.correction_of_place_of_birth import (
 )
 from services.record_quality import (
     has_meaningful_place_correction,
+    is_obviously_malformed_person_name,
     visible_quality_filter,
     visible_query,
 )
@@ -192,6 +193,11 @@ def create_correction_of_place_of_birth(
 ):
     """Create a new correction of place of birth entry"""
     try:
+        if is_obviously_malformed_person_name(entry.person_name):
+            raise HTTPException(
+                status_code=422,
+                detail="Person name appears to be an OCR fragment",
+            )
         if not has_meaningful_place_correction(entry.old_place_of_birth, entry.new_place_of_birth):
             raise HTTPException(
                 status_code=422,
@@ -231,6 +237,12 @@ def update_correction_of_place_of_birth(
             raise HTTPException(status_code=404, detail="Correction of place of birth entry not found")
         
         update_data = entry_update.dict(exclude_unset=True)
+        candidate_person_name = update_data.get("person_name", db_entry.person_name)
+        if is_obviously_malformed_person_name(candidate_person_name):
+            raise HTTPException(
+                status_code=422,
+                detail="Person name appears to be an OCR fragment",
+            )
         candidate_old_place = update_data.get("old_place_of_birth", db_entry.old_place_of_birth)
         candidate_new_place = update_data.get("new_place_of_birth", db_entry.new_place_of_birth)
         if not has_meaningful_place_correction(candidate_old_place, candidate_new_place):

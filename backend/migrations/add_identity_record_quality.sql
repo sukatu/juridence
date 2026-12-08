@@ -87,13 +87,22 @@ WHERE nullif(btrim(old_place_of_birth), '') IS NOT NULL
   AND lower(btrim(old_place_of_birth)) = lower(btrim(new_place_of_birth));
 
 UPDATE correction_of_place_of_birth
+SET quality_status = 'quarantined',
+    quality_reason = 'Person name is an OCR fragment rather than an identity',
+    quality_checked_at = now()
+WHERE quality_status <> 'quarantined'
+  AND (
+      person_name ~ '[0-9]'
+      OR person_name ~* '^[[:space:][:punct:]]*[a-z][[:space:]]+-[[:space:]]+'
+  );
+
+UPDATE correction_of_place_of_birth
 SET quality_status = 'review',
     quality_reason = 'Person name requires OCR review',
     quality_checked_at = now()
 WHERE quality_status = 'active'
   AND (
-      person_name ~ '[0-9]'
-      OR length(btrim(person_name)) < 5
+      length(btrim(person_name)) < 5
       OR person_name ~* '(^|[[:space:]])(january|february|march|april|june|july|august|september|october|november|december)([[:space:]]|$)'
   );
 
